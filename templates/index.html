@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>County Health Financing Analytics</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f5f7fb; --card:#fff; --ink:#1e293b; --mute:#64748b; --line:#e2e8f0; --brand:#0f766e; --brand2:#115e59; --bad:#dc2626; --good:#16a34a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--brand); color:#fff; padding:14px 24px; display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between; }
+  header h1 { font-size:18px; margin:0; }
+  header small { opacity:.85; display:block; font-weight:400; }
+  .upload { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .upload input[type=file] { color:#fff; font-size:13px; max-width:240px; }
+  button { background:var(--brand); color:#fff; border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button:hover { background:var(--brand2); }
+  header button { background:#fff; color:var(--brand); font-weight:600; }
+  button.ghost { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  nav { display:flex; gap:4px; padding:0 24px; background:#fff; border-bottom:1px solid var(--line); overflow-x:auto; }
+  nav button { background:none; color:var(--mute); border-radius:0; padding:12px 16px; border-bottom:3px solid transparent; }
+  nav button.active { color:var(--brand); border-bottom-color:var(--brand); font-weight:600; }
+  main { padding:20px 24px; max-width:1400px; margin:auto; }
+  section { display:none; } section.active { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h3 { margin:0 0 10px; font-size:15px; }
+  .grid { display:grid; gap:16px; } .g2 { grid-template-columns: repeat(auto-fit,minmax(380px,1fr)); } .g3 { grid-template-columns: repeat(auto-fit,minmax(300px,1fr)); }
+  .filters { display:grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap:12px; align-items:end; }
+  label { font-size:12px; color:var(--mute); display:block; margin-bottom:4px; }
+  select, input[type=number] { width:100%; padding:7px; border:1px solid var(--line); border-radius:6px; font-size:14px; background:#fff; }
+  select[multiple] { height:92px; }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .kpi b { display:block; font-size:22px; margin-top:2px; } .kpi span { font-size:12px; color:var(--mute); }
+  .chartbox { position:relative; height:300px; }
+  .tablewrap { max-height:380px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { padding:6px 10px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+  th { position:sticky; top:0; background:#f1f5f9; }
+  .msg { padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:14px; display:none; }
+  .msg.err { background:#fee2e2; color:#991b1b; display:block; } .msg.ok { background:#dcfce7; color:#166534; display:block; } .msg.warn { background:#fef9c3; color:#854d0e; display:block; }
+  .slider { display:grid; grid-template-columns: 1fr 2fr 60px; gap:10px; align-items:center; margin:8px 0; font-size:13px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#e2e8f0; }
+  .muted { color:var(--mute); font-size:12px; }
+  .spinner { display:none; font-size:13px; color:var(--mute); } .spinner.on { display:inline; }
+</style>
+</head>
+<body>
+<header>
+  <h1>County Health Financing Analytics <small id="fileinfo">No dataset loaded</small></h1>
+  <div class="upload">
+    <input type="file" id="file" accept=".csv,.xlsx,.xls">
+    <button id="uploadBtn">Upload &amp; run models</button>
+    <span class="spinner" id="busy">Training models&hellip;</span>
+  </div>
+</header>
+<nav id="tabs">
+  <button class="active" data-tab="explore">Query &amp; Explore</button>
+  <button data-tab="models">ML Models</button>
+  <button data-tab="forecast">Forecast</button>
+  <button data-tab="whatif">What-if Scenarios</button>
+</nav>
+<main>
+  <div id="msg" class="msg"></div>
+
+  <!-- EXPLORE -->
+  <section id="explore" class="active">
+    <div class="card">
+      <h3>Query builder</h3>
+      <div class="filters">
+        <div><label>Counties (Ctrl/Cmd-click for many)</label><select id="f_county" multiple></select></div>
+        <div><label>Region</label><select id="f_region"><option value="">All</option></select></div>
+        <div><label>Year from</label><select id="f_from"></select></div>
+        <div><label>Year to</label><select id="f_to"></select></div>
+        <div><label>Metric X</label><select id="f_mx"></select></div>
+        <div><label>Metric Y</label><select id="f_my"></select></div>
+        <div><label>Filter by metric</label><select id="f_fm"><option value="">(none)</option></select></div>
+        <div><label>Min</label><input type="number" id="f_min" step="any"></div>
+        <div><label>Max</label><input type="number" id="f_max" step="any"></div>
+        <div><label><input type="checkbox" id="f_risk"> Only high budget-execution risk (&ge;50%)</label></div>
+        <div style="display:flex;gap:8px"><button id="runQuery">Run query</button><button class="ghost" id="resetQuery">Reset</button></div>
+      </div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid g2">
+      <div class="card"><h3>Trend over time (average)</h3><div class="chartbox"><canvas id="c_trend"></canvas></div></div>
+      <div class="card"><h3 id="bar_title">Top counties</h3><div class="chartbox"><canvas id="c_bar"></canvas></div></div>
+    </div>
+    <div class="card"><h3>Metric X vs Metric Y</h3><div class="chartbox" style="height:340px"><canvas id="c_scatter"></canvas></div></div>
+    <div class="card">
+      <h3>Results <span class="pill" id="rowcount"></span> <button class="ghost" id="dl" style="float:right;padding:4px 10px">Download CSV</button></h3>
+      <div class="tablewrap"><table id="tbl"></table></div>
+    </div>
+  </section>
+
+  <!-- MODELS -->
+  <section id="models">
+    <div class="kpis" id="modelkpis"></div>
+    <div class="grid g2">
+      <div class="card"><h3>What drives the UHC coverage index? (Random Forest importance)</h3><div class="chartbox"><canvas id="c_imp"></canvas></div></div>
+      <div class="card"><h3>Actual vs predicted (cross-validated)</h3><div class="chartbox"><canvas id="c_pred"></canvas></div></div>
+      <div class="card"><h3>What drives budget-execution risk?</h3><div class="chartbox"><canvas id="c_impclf"></canvas></div></div>
+      <div class="card"><h3>County archetypes (KMeans, PCA view)</h3><div class="chartbox"><canvas id="c_cluster"></canvas></div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Highest budget-execution risk (latest year)</h3><div class="tablewrap"><table id="t_risk"></table></div></div>
+      <div class="card"><h3>Cluster profiles (means)</h3><div class="tablewrap"><table id="t_prof"></table></div></div>
+      <div class="card"><h3>Outperformers: better outcomes than financing predicts</h3><div class="tablewrap"><table id="t_over"></table></div></div>
+      <div class="card"><h3>Underperformers: worse outcomes than financing predicts</h3><div class="tablewrap"><table id="t_under"></table></div></div>
+    </div>
+  </section>
+
+  <!-- FORECAST -->
+  <section id="forecast">
+    <div class="card">
+      <div class="filters">
+        <div><label>County</label><select id="fc_county"></select></div>
+        <div><label>Metric</label><select id="fc_metric"></select></div>
+        <div><label>Years ahead</label><select id="fc_h"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+        <div><button id="fcRun">Forecast</button></div>
+      </div>
+      <p class="muted">Linear trend with a 95% band from historical residuals. Treat as an indicative projection, not an official budget forecast.</p>
+    </div>
+    <div class="card"><h3 id="fc_title">Forecast</h3><div class="chartbox" style="height:380px"><canvas id="c_fc"></canvas></div></div>
+  </section>
+
+  <!-- WHAT-IF -->
+  <section id="whatif">
+    <div class="card">
+      <div class="filters"><div><label>County</label><select id="wi_county"></select></div><div><button id="wiRun">Run scenario</button></div></div>
+      <p class="muted">Adjust each lever as a % change from the county's latest-year value. The models estimate the effect on UHC coverage and budget-execution risk.</p>
+      <div id="sliders"></div>
+    </div>
+    <div class="kpis" id="wi_out"></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const PAL = ['#0f766e','#2563eb','#ea580c','#9333ea','#dc2626','#ca8a04','#0891b2','#db2777'];
+const charts = {};
+let META = null, LASTROWS = [], LASTCOLS = [];
+
+const nice = s => s.replace(/_pct$/,' (%)').replace(/_kes_m$/,' (KES m)').replace(/_kes$/,' (KES)').replace(/_per_100k$/,' /100k').replace(/_per_1000$/,' /1000').replace(/_/g,' ');
+const fmt = v => v === null || v === undefined ? '' : (typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toLocaleString(undefined,{maximumFractionDigits:0}) : +v.toFixed(2)) : v);
+
+function draw(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new Chart(document.getElementById(id), cfg); }
+function show(msg, kind) { const m = $('#msg'); m.className = 'msg ' + kind; m.textContent = msg; if (kind === 'ok') setTimeout(() => m.className = 'msg', 4000); }
+async function api(url, opts) {
+  const r = await fetch(url, opts); let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || 'Request failed (' + r.status + ')');
+  return j;
+}
+function table(el, rows, cols) {
+  if (!rows || !rows.length) { el.innerHTML = '<tr><td>No data</td></tr>'; return; }
+  cols = cols || Object.keys(rows[0]);
+  el.innerHTML = '<thead><tr>' + cols.map(c => '<th>' + nice(c) + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + cols.map(c => '<td>' + fmt(r[c]) + '</td>').join('') + '</tr>').join('') + '</tbody>';
+}
+function opts(sel, items, selected) { sel.innerHTML = items.map(i => '<option value="' + i + '"' + (i === selected ? ' selected' : '') + '>' + nice(i) + '</option>').join(''); }
+
+// ---------- tabs ----------
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button, main section').forEach(e => e.classList.remove('active'));
+  b.classList.add('active'); $('#' + b.dataset.tab).classList.add('active');
+});
+
+// ---------- init ----------
+async function init() {
+  META = await api('/api/meta');
+  if (!META.loaded) { $('#fileinfo').textContent = 'No dataset loaded - upload a CSV/XLSX'; return; }
+  $('#fileinfo').textContent = META.filename + ' - ' + META.rows + ' rows';
+  const n = META.numeric;
+  $('#f_county').innerHTML = META.counties.map(c => '<option>' + c + '</option>').join('');
+  $('#f_region').innerHTML = '<option value="">All</option>' + META.regions.map(r => '<option>' + r + '</option>').join('');
+  $('#f_from').innerHTML = META.years.map(y => '<option>' + y + '</option>').join('');
+  $('#f_to').innerHTML = META.years.map(y => '<option>' + y + '</option>').join('');
+  $('#f_from').value = META.years[0]; $('#f_to').value = META.years[META.years.length - 1];
+  opts($('#f_mx'), n, n.includes('health_budget_per_capita_kes') ? 'health_budget_per_capita_kes' : n[0]);
+  opts($('#f_my'), n, n.includes('uhc_service_coverage_index') ? 'uhc_service_coverage_index' : n[1] || n[0]);
+  $('#f_fm').innerHTML = '<option value="">(none)</option>' + n.map(c => '<option value="' + c + '">' + nice(c) + '</option>').join('');
+  opts($('#fc_metric'), n, n.includes('health_budget_kes_m') ? 'health_budget_kes_m' : n[0]);
+  $('#fc_county').innerHTML = '<option value="ALL">All counties (average)</option>' + META.counties.map(c => '<option>' + c + '</option>').join('');
+  $('#wi_county').innerHTML = META.counties.map(c => '<option>' + c + '</option>').join('');
+  $('#sliders').innerHTML = META.levers.length ? META.levers.map(l =>
+    '<div class="slider"><span>' + nice(l) + '</span><input type="range" min="-30" max="30" step="1" value="0" data-lever="' + l + '" oninput="this.nextElementSibling.textContent=this.value+\'%\'"><b>0%</b></div>').join('')
+    : '<p class="muted">No adjustable levers found in this dataset.</p>';
+  await runQuery(); await loadModels(); await runForecast();
+}
+
+// ---------- upload ----------
+$('#uploadBtn').onclick = async () => {
+  const f = $('#file').files[0];
+  if (!f) { show('Choose a CSV or Excel file first.', 'err'); return; }
+  const fd = new FormData(); fd.append('file', f);
+  $('#busy').classList.add('on'); $('#uploadBtn').disabled = true;
+  try {
+    const r = await api('/api/upload', { method: 'POST', body: fd });
+    show('Loaded ' + r.rows + ' rows from ' + r.filename + '. Models trained.', 'ok');
+    await init();
+  } catch (e) { show(e.message, 'err'); }
+  $('#busy').classList.remove('on'); $('#uploadBtn').disabled = false;
+};
+
+// ---------- explore ----------
+function queryParams() {
+  const p = new URLSearchParams();
+  [...$('#f_county').selectedOptions].forEach(o => p.append('county', o.value));
+  p.set('region', $('#f_region').value); p.set('year_from', $('#f_from').value); p.set('year_to', $('#f_to').value);
+  p.set('metric_x', $('#f_mx').value); p.set('metric_y', $('#f_my').value);
+  p.set('filter_metric', $('#f_fm').value); p.set('filter_min', $('#f_min').value); p.set('filter_max', $('#f_max').value);
+  if ($('#f_risk').checked) p.set('risk_only', '1');
+  return p;
+}
+async function runQuery() {
+  try {
+    const d = await api('/api/query?' + queryParams());
+    renderQuery(d);
+  } catch (e) { show(e.message, 'err'); }
+}
+function renderQuery(d) {
+  if (!d.n) { $('#kpis').innerHTML = '<div class="kpi"><span>Rows</span><b>0</b></div>'; $('#tbl').innerHTML = '<tr><td>No rows match these filters.</td></tr>'; $('#rowcount').textContent = '0 rows'; return; }
+  const sx = d.summary[d.mx], sy = d.summary[d.my];
+  $('#kpis').innerHTML =
+    '<div class="kpi"><span>Rows matched</span><b>' + d.n + '</b></div>' +
+    '<div class="kpi"><span>Mean ' + nice(d.mx) + '</span><b>' + fmt(sx.mean) + '</b></div>' +
+    '<div class="kpi"><span>Mean ' + nice(d.my) + '</span><b>' + fmt(sy.mean) + '</b></div>' +
+    '<div class="kpi"><span>Range of ' + nice(d.my) + '</span><b>' + fmt(sy.min) + ' - ' + fmt(sy.max) + '</b></div>' +
+    '<div class="kpi"><span>Correlation (X, Y)</span><b>' + (d.corr === null ? 'n/a' : d.corr) + '</b></div>';
+  const ds = [{ label: nice(d.mx), data: d.trend.x, borderColor: PAL[0], backgroundColor: PAL[0], yAxisID: 'y', tension: .25 }];
+  const scales = { y: { position: 'left', title: { display: true, text: nice(d.mx) } } };
+  if (d.mx !== d.my) {
+    ds.push({ label: nice(d.my), data: d.trend.y, borderColor: PAL[2], backgroundColor: PAL[2], yAxisID: 'y1', tension: .25 });
+    scales.y1 = { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: nice(d.my) } };
+  }
+  draw('c_trend', { type: 'line', data: { labels: d.trend.labels, datasets: ds }, options: { maintainAspectRatio: false, scales } });
+  $('#bar_title').textContent = 'Top counties by mean ' + nice(d.my);
+  draw('c_bar', { type: 'bar', data: { labels: d.bar.labels, datasets: [{ label: nice(d.my), data: d.bar.values, backgroundColor: PAL[1] }] },
+    options: { maintainAspectRatio: false, indexAxis: 'y', plugins: { legend: { display: false } } } });
+  draw('c_scatter', { type: 'scatter', data: { datasets: [{ label: 'County-year', data: d.scatter, backgroundColor: PAL[0] + '99' }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.raw.county + ': (' + c.raw.x + ', ' + c.raw.y + ')' } } },
+      scales: { x: { title: { display: true, text: nice(d.mx) } }, y: { title: { display: true, text: nice(d.my) } } } } });
+  LASTROWS = d.rows; LASTCOLS = d.columns;
+  table($('#tbl'), d.rows, d.columns);
+  $('#rowcount').textContent = d.n + ' rows' + (d.n > d.rows.length ? ' (showing first ' + d.rows.length + ')' : '');
+}
+$('#runQuery').onclick = runQuery;
+$('#resetQuery').onclick = () => { $('#f_county').selectedIndex = -1; $('#f_region').value = ''; $('#f_fm').value = ''; $('#f_min').value = ''; $('#f_max').value = ''; $('#f_risk').checked = false; $('#f_from').value = META.years[0]; $('#f_to').value = META.years.at(-1); runQuery(); };
+$('#dl').onclick = () => {
+  const csv = [LASTCOLS.join(',')].concat(LASTROWS.map(r => LASTCOLS.map(c => JSON.stringify(r[c] ?? '')).join(','))).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'query_results.csv'; a.click();
+};
+
+// ---------- models ----------
+function hbar(id, items, color) {
+  draw(id, { type: 'bar', data: { labels: items.map(i => nice(i.feature)), datasets: [{ data: items.map(i => i.importance), backgroundColor: color }] },
+    options: { maintainAspectRatio: false, indexAxis: 'y', plugins: { legend: { display: false } } } });
+}
+async function loadModels() {
+  const m = await api('/api/models');
+  const k = [];
+  if (m.regression) k.push(['Regression R² (CV)', m.regression.r2_cv], ['Regression R² (holdout)', m.regression.r2_holdout], ['MAE (index pts)', m.regression.mae_holdout]);
+  if (m.classification) k.push(['Risk model AUC (CV)', m.classification.auc_cv], ['Risk accuracy (holdout)', m.classification.accuracy_holdout], ['% county-years at risk', Math.round(m.classification.positive_rate * 100) + '%']);
+  $('#modelkpis').innerHTML = (m.warnings || []).map(w => '<div class="msg warn" style="display:block;grid-column:1/-1">' + w + '</div>').join('') +
+    k.map(x => '<div class="kpi"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>').join('');
+  if (m.regression) {
+    hbar('c_imp', m.regression.importance, PAL[0]);
+    draw('c_pred', { type: 'scatter', data: { datasets: [{ label: 'Predicted vs actual', data: m.regression.scatter, backgroundColor: PAL[1] + '88' }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: 'Actual' } }, y: { title: { display: true, text: 'Predicted' } } } } });
+  }
+  if (m.classification) hbar('c_impclf', m.classification.importance, PAL[2]);
+  if (m.clusters) {
+    const sets = [...Array(m.clusters.k).keys()].map(c => ({ label: 'Cluster ' + c, backgroundColor: PAL[c % PAL.length], data: m.clusters.points.filter(p => p.cluster === c) }));
+    draw('c_cluster', { type: 'scatter', data: { datasets: sets }, options: { maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: c => c.raw.county } } },
+      scales: { x: { title: { display: true, text: 'PC1' } }, y: { title: { display: true, text: 'PC2' } } } } });
+    table($('#t_prof'), m.clusters.profiles);
+  }
+  table($('#t_risk'), m.high_risk); table($('#t_over'), m.over_performers); table($('#t_under'), m.under_performers);
+}
+
+// ---------- forecast ----------
+async function runForecast() {
+  try {
+    const p = new URLSearchParams({ county: $('#fc_county').value, metric: $('#fc_metric').value, horizon: $('#fc_h').value });
+    const f = await api('/api/forecast?' + p);
+    const labels = f.history_labels.concat(f.forecast_labels), nh = f.history.length, pad = Array(nh).fill(null);
+    const link = f.history.map((v, i) => i === nh - 1 ? v : null);
+    $('#fc_title').textContent = nice(f.metric) + ' - ' + (f.county === 'ALL' ? 'all-county average' : f.county) + ' (trend ' + (f.slope_per_year >= 0 ? '+' : '') + f.slope_per_year + ' per year)';
+    draw('c_fc', { type: 'line', data: { labels, datasets: [
+      { label: 'Actual', data: f.history.concat(Array(f.forecast.length).fill(null)), borderColor: PAL[0], backgroundColor: PAL[0] },
+      { label: 'Forecast', data: link.concat(f.forecast), borderColor: PAL[2], backgroundColor: PAL[2], borderDash: [6, 4] },
+      { label: 'Upper 95%', data: link.concat(f.upper), borderColor: 'rgba(0,0,0,0)', backgroundColor: 'rgba(234,88,12,.12)', fill: '+1', pointRadius: 0 },
+      { label: 'Lower 95%', data: link.concat(f.lower), borderColor: 'rgba(0,0,0,0)', pointRadius: 0 }] },
+      options: { maintainAspectRatio: false } });
+  } catch (e) { show(e.message, 'err'); }
+}
+$('#fcRun').onclick = runForecast;
+
+// ---------- what-if ----------
+$('#wiRun').onclick = async () => {
+  const changes = {}; document.querySelectorAll('#sliders input').forEach(s => { if (+s.value !== 0) changes[s.dataset.lever] = +s.value; });
+  try {
+    const r = await api('/api/whatif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ county: $('#wi_county').value, changes }) });
+    const sg = v => (v > 0 ? '+' : '') + v;
+    $('#wi_out').innerHTML =
+      '<div class="kpi"><span>Baseline UHC index (' + r.fiscal_year + ')</span><b>' + r.baseline_uhc + '</b></div>' +
+      '<div class="kpi"><span>Scenario UHC - Random Forest</span><b>' + r.scenario_uhc_rf + ' (' + sg(r.delta_uhc_rf) + ')</b></div>' +
+      '<div class="kpi"><span>Scenario change - linear model</span><b>' + sg(r.delta_uhc_linear) + ' pts</b></div>' +
+      (r.baseline_risk !== undefined ? '<div class="kpi"><span>Budget-execution risk</span><b>' + Math.round(r.baseline_risk * 100) + '% &rarr; ' + Math.round(r.scenario_risk * 100) + '%</b></div>' : '') +
+      '<p class="muted" style="grid-column:1/-1">Associations learned from data, not causal effects. Tree models respond in steps, so the linear model shows the smoother directional effect.</p>';
+  } catch (e) { show(e.message, 'err'); }
+};
+
+init().catch(e => show(e.message, 'err'));
+</script>
+</body>
+</html>

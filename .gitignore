@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Secrets and local settings (never commit)
+.env
+.env.*
+instance/
+*.secret
+*.pem
+
+# User uploads and real datasets (may be sensitive)
+uploads/
+data/real/
+data/private/
+*.xlsx
+*.xls
+
+# Trained models and large artifacts
+models_saved/
+*.pkl
+*.joblib
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+
+# Build and packaging
+build/
+dist/
+*.zip
