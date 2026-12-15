@@ -129,8 +129,6 @@ If your column names differ, edit the constants at the top of `app.py`. Models t
 
 ## Author
 
-[Your name] · [LinkedIn or portfolio link] · [email]
+John Kimaiyo
 
-## License
 
-[MIT License, or your choice]
